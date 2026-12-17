@@ -346,3 +346,35 @@ applySettings();
 renderToday();
 renderGrid();
 renderTasbih();
+function syncIftitahText() {
+  if (!window.RAMADAN_IFTITAH_TEXT) return;
+  let updated = false;
+
+  if (Array.isArray(window.RAMADAN_FIXED_EXTRA)) {
+    const extra = window.RAMADAN_FIXED_EXTRA.find(x => x && x.id === "fixed-iftitah-full");
+    if (extra && extra.text !== window.RAMADAN_IFTITAH_TEXT) {
+      extra.text = window.RAMADAN_IFTITAH_TEXT;
+      updated = true;
+    }
+  }
+
+  if (Array.isArray(DEFAULT_FIXED)) {
+    const base = DEFAULT_FIXED.find(x => x && x.id === "fixed-iftitah");
+    if (base && base.text !== window.RAMADAN_IFTITAH_TEXT) {
+      base.text = window.RAMADAN_IFTITAH_TEXT;
+      updated = true;
+    }
+  }
+
+  if (updated) {
+    renderToday();
+    renderGrid();
+  }
+}
+
+window.addEventListener("load", () => {
+  syncIftitahText();
+  renderToday();
+  renderGrid();
+  renderTasbih();
+});
