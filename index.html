@@ -1,1 +1,120 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مفكّرة شهر رمضان المبارك</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="theme-paper font-amiri">
+  <header class="topbar">
+    <div class="day-nav">
+      <button id="prevDayBtn" class="icon-btn" aria-label="اليوم السابق">‹</button>
+      <div class="day-title-wrap">
+        <h1 id="dayTitle">1 رمضان</h1>
+        <span id="daySubtitle" class="subtitle">الليلة الأولى وأعمال اليوم</span>
+      </div>
+      <button id="nextDayBtn" class="icon-btn" aria-label="اليوم التالي">›</button>
+    </div>
+    <button id="themeToggleBtn" class="icon-btn" aria-label="تبديل الوضع">☾</button>
+  </header>
+
+  <main id="appMain" class="container">
+    <!-- تبويب اليوم -->
+    <section id="tab-today" class="tab-panel active">
+      <div class="filter-bar">
+        <button class="filter-btn active" data-filter="all">الكل</button>
+        <button class="filter-btn" data-filter="core">أساسي</button>
+        <button class="filter-btn" data-filter="full">شامل</button>
+        <button id="hideDoneBtn" class="filter-btn" data-hide-done="0">إخفاء المنجز</button>
+      </div>
+      <div id="sectionsContainer" class="sections-stack"></div>
+    </section>
+
+    <!-- تبويب المفكرة (شبكة 30 يوماً) -->
+    <section id="tab-grid" class="tab-panel">
+      <div class="card summary-card">
+        <h2>شبكة الـ 30 يوماً</h2>
+        <p id="monthProgressText" class="subtitle">إنجاز الشهر: 0%</p>
+        <div class="progress-track">
+          <div id="monthProgressBar" class="progress-fill" style="width:0%"></div>
+        </div>
+      </div>
+      <div id="daysGrid" class="days-grid"></div>
+    </section>
+
+    <!-- تبويب المسبحة -->
+    <section id="tab-tasbih" class="tab-panel">
+      <div class="card tasbih-card">
+        <div class="tasbih-presets">
+          <button class="chip active" data-goal="100">استغفار (100)</button>
+          <button class="chip" data-goal="1000">تهليل (1000)</button>
+          <button class="chip" data-goal="1000">إخلاص (1000)</button>
+        </div>
+        <button id="tasbihTapBtn" class="tasbih-pad" aria-label="عدّ المسبحة">
+          <span id="tasbihCount" class="tasbih-num">0</span>
+          <span id="tasbihGoalLabel" class="tasbih-goal">الهدف: 100</span>
+        </button>
+        <div class="tasbih-actions">
+          <button id="tasbihResetBtn" class="secondary-btn">تصفير العداد</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>الأهداف التراكمية الشهرية</h3>
+        <div id="goalsList" class="goals-list"></div>
+      </div>
+    </section>
+
+    <!-- تبويب الإعدادات -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <h2>الخط والقراءة</h2>
+        <label class="setting-row">
+          <span>نوع الخط</span>
+          <select id="fontSelect">
+            <option value="font-amiri">أميري</option>
+            <option value="font-noto">نوتو نسخ</option>
+            <option value="font-system">خط النظام</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>حجم النص (<span id="fontSizeVal">22</span>)</span>
+          <input id="fontSizeRange" type="range" min="18" max="32" value="22" />
+        </label>
+      </div>
+      <div class="card">
+        <h2>النسخ الاحتياطي</h2>
+        <div class="btn-row">
+          <button id="exportBtn" class="secondary-btn">تصدير JSON</button>
+          <label class="secondary-btn file-label">
+            استيراد JSON
+            <input id="importInput" type="file" accept="application/json" hidden />
+          </label>
+        </div>
+        <button id="clearAllBtn" class="danger-btn">مسح التقدم المحفوظ</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- القارئ الورقي بملء الشاشة -->
+  <div id="readerModal" class="reader-modal hidden" role="dialog" aria-modal="true">
+    <div class="reader-bar">
+      <button id="closeReaderBtn" class="icon-btn">✕</button>
+      <h2 id="readerTitle" class="reader-title"></h2>
+      <button id="readerCounterBtn" class="chip">عدّاد: 0</button>
+    </div>
+    <div id="readerBody" class="reader-body"></div>
+  </div>
+
+  <!-- شريط التنقل السفلي (4 تبويبات فقط - بدون قائمة جانبية) -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="today">اليوم</button>
+    <button class="nav-btn" data-tab="grid">المفكرة</button>
+    <button class="nav-btn" data-tab="tasbih">المسبحة</button>
+    <button class="nav-btn" data-tab="settings">الإعدادات</button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
 
