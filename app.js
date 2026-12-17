@@ -57,8 +57,9 @@ function saveState() {
 }
 
 function getDayItems(day) {
-  const items = DEFAULT_FIXED.map(x => ({ ...x, key: `d${day}-${x.id}` }));
-  const special = DAY_SPECIALS[day];
+  const extraFixed = Array.isArray(window.RAMADAN_FIXED_EXTRA) ? window.RAMADAN_FIXED_EXTRA : [];
+  const baseFixed = DEFAULT_FIXED.filter(x => !extraFixed.some(e => e.section === x.section && e.title.includes("الافتتاح") && x.id === "fixed-iftitah"));
+  const items = [...baseFixed, ...extraFixed].map(x => ({ ...x, key: `d${day}-${x.id}` }))
   if (special) {
     items.unshift({
       id: `special-${day}`,
