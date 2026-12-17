@@ -8,11 +8,38 @@ const SECTION_LABELS = {
 };
 
 const DEFAULT_FIXED = [
-  { id: "fixed-iftar", section: "night", tier: "core", title: "مستحبات الإفطار والدعاء", meta: "مفاتيح / أعمال رمضان", text: "اللهم لك صمنا وعلى رزقك أفطرنا فتقبله منا... (سيُستكمل النص الكامل من ramadan.pdf في دفعة البيانات)." },
-  { id: "fixed-iftitah", section: "night", tier: "full", title: "دعاء الافتتاح", meta: "كل ليلة", text: "اللهم إني أفتتح الثناء بحمدك... (سيُستكمل النص الكامل من ramadan.pdf في دفعة البيانات)." },
-  { id: "fixed-daily-dua", section: "daytime", tier: "core", title: "الدعاء اليومي الخاص باليوم", meta: "يومياً", text: "يُربط تلقائياً بدعاء اليوم من 1 إلى 30 حسب الملف." },
-  { id: "fixed-quran", section: "daytime", tier: "core", title: "الورد القرآني اليومي", meta: "جزء يومياً", text: "تلاوة القرآن الكريم واستقبال الشهر به." },
-  { id: "fixed-sahar", section: "morning", tier: "full", title: "أعمال السحر والصباح", meta: "قبل الفجر", text: "السحور والاستغفار بالأسحار." }
+  {
+    id: "fixed-iftar",
+    section: "night",
+    tier: "core",
+    title: "مستحبات الإفطار والدعاء",
+    meta: "ص 23–29",
+    text: "١- «يا عظيم يا عظيم يا عظيم، أنت الله الذي لا إله إلا أنت، اغفر لي الذنب العظيم، إنه لا يغفر الذنب العظيم إلا أنت يا عظيم».\n٢- «اللهم لك صمنا وعلى رزقك أفطرنا، فتقبله منا، ذهب الظمأ، وابتلت العروق، وبقي الأجر».\n٣- «اللهم لك صمنا وعلى رزقك أفطرنا، فتقبل منا إنك أنت السميع العليم».\n٤- عند أول لقمة: «اللهم يا واسع المغفرة، اغفر لي».\n٥- قراءة سورة القدر عند السحور وعند الإفطار."
+  },
+  {
+    id: "fixed-iftitah",
+    section: "night",
+    tier: "full",
+    title: "دعاء الافتتاح",
+    meta: "كل ليلة • ص 36–46",
+    text: "«اللَّهُمَّ إِنِّي أَفْتَتِحُ الثَّنَاءَ بِحَمْدِكَ، وَأَنْتَ مُسَدِّدٌ لِلصَّوَابِ بِمَنِّكَ...» (يُقرأ في كل ليلة من شهر رمضان؛ ويمكن استكمال بقية النصوص من ملفات البيانات المرفقة)."
+  },
+  {
+    id: "fixed-quran",
+    section: "daytime",
+    tier: "core",
+    title: "الورد القرآني اليومي",
+    meta: "جزء يومياً",
+    text: "تلاوة القرآن الكريم واستقبال الشهر به، والحرص على ختمة واحدة أو أكثر خلال شهر رمضان."
+  },
+  {
+    id: "fixed-sahar",
+    section: "morning",
+    tier: "full",
+    title: "أعمال السحر والصباح",
+    meta: "قبل الفجر • ص 49–50",
+    text: "• السحور ولو بجرع الماء.\n• الاستغفار بالأسحار.\n• قراءة «إنا أنزلناه في ليلة القدر» عند السحور وعند الإفطار."
+  }
 ];
 
 const DAY_SPECIALS = {
@@ -32,6 +59,7 @@ let currentDay = state.currentDay || 1;
 let currentFilter = "all";
 let hideDone = false;
 let activePresetGoal = 100;
+let activePresetType = "istighfar";
 let readerCounter = 0;
 
 function loadState() {
@@ -47,7 +75,16 @@ function loadState() {
       scrollPos: {}
     }, JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"));
   } catch {
-    return { currentDay: 1, theme: "paper", font: "font-amiri", fontSize: 22, done: {}, tasbih: 0, goals: { istighfar: 0, tahlil: 0, ikhlas: 0 }, scrollPos: {} };
+    return {
+      currentDay: 1,
+      theme: "paper",
+      font: "font-amiri",
+      fontSize: 22,
+      done: {},
+      tasbih: 0,
+      goals: { istighfar: 0, tahlil: 0, ikhlas: 0 },
+      scrollPos: {}
+    };
   }
 }
 
@@ -58,8 +95,26 @@ function saveState() {
 
 function getDayItems(day) {
   const extraFixed = Array.isArray(window.RAMADAN_FIXED_EXTRA) ? window.RAMADAN_FIXED_EXTRA : [];
-  const baseFixed = DEFAULT_FIXED.filter(x => !extraFixed.some(e => e.section === x.section && e.title.includes("الافتتاح") && x.id === "fixed-iftitah"));
-  const items = [...baseFixed, ...extraFixed].map(x => ({ ...x, key: `d${day}-${x.id}` }))
+  const replacedIds = new Set(["fixed-iftar", "fixed-iftitah", "fixed-sahar", "fixed-daily-dua"]);
+  const baseFixed = DEFAULT_FIXED.filter(x => !replacedIds.has(x.id));
+  const items = [...baseFixed, ...extraFixed].map(x => ({ ...x, key: `d${day}-${x.id}` }));
+
+  const dayEntries = (window.RAMADAN_DAYS && window.RAMADAN_DAYS[day]) || [];
+  const hasDayDua = dayEntries.some(e => e.section === "daytime" && e.title.includes("دعاء اليوم"));
+
+  if (!hasDayDua) {
+    items.unshift({
+      id: `daily-dua-${day}`,
+      key: `d${day}-daily-dua`,
+      section: "daytime",
+      tier: "core",
+      title: `دعاء اليوم ${day} من شهر رمضان`,
+      meta: "أعمال شهر رمضان",
+      text: "يُرجى التأكد من تحميل ملفات data-days.js وdata-days-2.js في index.html."
+    });
+  }
+
+  const special = DAY_SPECIALS[day];
   if (special) {
     items.unshift({
       id: `special-${day}`,
@@ -71,10 +126,11 @@ function getDayItems(day) {
       text: special.text
     });
   }
-  const customList = (window.RAMADAN_DAYS && window.RAMADAN_DAYS[day]) || [];
-  customList.forEach((c, idx) => {
+
+  dayEntries.forEach((c, idx) => {
     items.push({ ...c, key: `d${day}-custom-${idx}` });
   });
+
   return items;
 }
 
@@ -168,7 +224,10 @@ function openReader(item) {
   document.getElementById("readerCounterBtn").textContent = "عدّاد: 0";
   modal.classList.remove("hidden");
   body.scrollTop = state.scrollPos[item.key] || 0;
-  body.onscroll = () => { state.scrollPos[item.key] = body.scrollTop; saveState(); };
+  body.onscroll = () => {
+    state.scrollPos[item.key] = body.scrollTop;
+    saveState();
+  };
 }
 
 function switchTab(tab) {
@@ -187,10 +246,27 @@ function applySettings() {
   document.getElementById("fontSizeVal").textContent = state.fontSize;
 }
 
-document.getElementById("prevDayBtn").onclick = () => { currentDay = currentDay > 1 ? currentDay - 1 : 30; saveState(); renderToday(); };
-document.getElementById("nextDayBtn").onclick = () => { currentDay = currentDay < 30 ? currentDay + 1 : 1; saveState(); renderToday(); };
-document.getElementById("themeToggleBtn").onclick = () => { state.theme = state.theme === "dark" ? "paper" : "dark"; saveState(); applySettings(); };
-document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+document.getElementById("prevDayBtn").onclick = () => {
+  currentDay = currentDay > 1 ? currentDay - 1 : 30;
+  saveState();
+  renderToday();
+};
+
+document.getElementById("nextDayBtn").onclick = () => {
+  currentDay = currentDay < 30 ? currentDay + 1 : 1;
+  saveState();
+  renderToday();
+};
+
+document.getElementById("themeToggleBtn").onclick = () => {
+  state.theme = state.theme === "dark" ? "paper" : "dark";
+  saveState();
+  applySettings();
+};
+
+document.querySelectorAll(".nav-btn").forEach(b => {
+  b.onclick = () => switchTab(b.dataset.tab);
+});
 
 document.querySelectorAll(".filter-btn[data-filter]").forEach(btn => {
   btn.onclick = () => {
@@ -206,57 +282,13 @@ document.getElementById("hideDoneBtn").onclick = (e) => {
   renderToday();
 };
 
-document.querySelectorAll(".tasbih-presets .chip").forEach(chip => {
+document.querySelectorAll(".tasbih-presets .chip").forEach((chip, idx) => {
   chip.onclick = () => {
     activePresetGoal = Number(chip.dataset.goal);
+    activePresetType = idx === 0 ? "istighfar" : idx === 1 ? "tahlil" : "ikhlas";
     document.querySelectorAll(".tasbih-presets .chip").forEach(c => c.classList.toggle("active", c === chip));
     renderTasbih();
   };
 });
 
-document.getElementById("tasbihTapBtn").onclick = () => {
-  state.tasbih++;
-  if (activePresetGoal === 100) state.goals.istighfar++;
-  if (activePresetGoal === 1000 && document.querySelector(".tasbih-presets .chip.active")?.textContent.includes("تهليل")) state.goals.tahlil++;
-  if (activePresetGoal === 1000 && document.querySelector(".tasbih-presets .chip.active")?.textContent.includes("إخلاص")) state.goals.ikhlas++;
-  if (navigator.vibrate) navigator.vibrate(18);
-  saveState();
-  renderTasbih();
-};
-
-document.getElementById("tasbihResetBtn").onclick = () => { state.tasbih = 0; saveState(); renderTasbih(); };
-document.getElementById("closeReaderBtn").onclick = () => document.getElementById("readerModal").classList.add("hidden");
-document.getElementById("readerCounterBtn").onclick = (e) => { readerCounter++; e.target.textContent = `عدّاد: ${readerCounter}`; };
-
-document.getElementById("fontSelect").onchange = (e) => { state.font = e.target.value; saveState(); applySettings(); };
-document.getElementById("fontSizeRange").oninput = (e) => { state.fontSize = Number(e.target.value); saveState(); applySettings(); };
-
-document.getElementById("exportBtn").onclick = () => {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "ramadan-khair-backup.json";
-  a.click();
-};
-
-document.getElementById("importInput").onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const data = JSON.parse(await file.text());
-  Object.assign(state, data);
-  saveState();
-  applySettings();
-  renderToday();
-  renderGrid();
-  renderTasbih();
-};
-
-document.getElementById("clearAllBtn").onclick = () => {
-  localStorage.removeItem(STORAGE_KEY);
-  location.reload();
-};
-
-applySettings();
-renderToday();
-renderGrid();
-renderTasbih();
+document.getElementById
