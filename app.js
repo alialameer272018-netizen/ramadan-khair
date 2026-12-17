@@ -9,36 +9,12 @@ const SECTION_LABELS = {
 
 const DEFAULT_FIXED = [
   {
-    id: "fixed-iftar",
-    section: "night",
-    tier: "core",
-    title: "مستحبات الإفطار والدعاء",
-    meta: "ص 23–29",
-    text: "١- «يا عظيم يا عظيم يا عظيم، أنت الله الذي لا إله إلا أنت، اغفر لي الذنب العظيم، إنه لا يغفر الذنب العظيم إلا أنت يا عظيم».\n٢- «اللهم لك صمنا وعلى رزقك أفطرنا، فتقبله منا، ذهب الظمأ، وابتلت العروق، وبقي الأجر».\n٣- «اللهم لك صمنا وعلى رزقك أفطرنا، فتقبل منا إنك أنت السميع العليم».\n٤- عند أول لقمة: «اللهم يا واسع المغفرة، اغفر لي».\n٥- قراءة سورة القدر عند السحور وعند الإفطار."
-  },
-  {
-    id: "fixed-iftitah",
-    section: "night",
-    tier: "full",
-    title: "دعاء الافتتاح",
-    meta: "كل ليلة • ص 36–46",
-    text: "«اللَّهُمَّ إِنِّي أَفْتَتِحُ الثَّنَاءَ بِحَمْدِكَ، وَأَنْتَ مُسَدِّدٌ لِلصَّوَابِ بِمَنِّكَ...» (يُقرأ في كل ليلة من شهر رمضان؛ ويمكن استكمال بقية النصوص من ملفات البيانات المرفقة)."
-  },
-  {
     id: "fixed-quran",
     section: "daytime",
     tier: "core",
     title: "الورد القرآني اليومي",
     meta: "جزء يومياً",
     text: "تلاوة القرآن الكريم واستقبال الشهر به، والحرص على ختمة واحدة أو أكثر خلال شهر رمضان."
-  },
-  {
-    id: "fixed-sahar",
-    section: "morning",
-    tier: "full",
-    title: "أعمال السحر والصباح",
-    meta: "قبل الفجر • ص 49–50",
-    text: "• السحور ولو بجرع الماء.\n• الاستغفار بالأسحار.\n• قراءة «إنا أنزلناه في ليلة القدر» عند السحور وعند الإفطار."
   }
 ];
 
@@ -64,16 +40,17 @@ let readerCounter = 0;
 
 function loadState() {
   try {
-    return Object.assign({
-      currentDay: 1,
-      theme: "paper",
-      font: "font-amiri",
-      fontSize: 22,
-      done: {},
-      tasbih: 0,
-      goals: { istighfar: 0, tahlil: 0, ikhlas: 0 },
-      scrollPos: {}
-    }, JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"));
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    return {
+      currentDay: Number(parsed.currentDay) || 1,
+      theme: parsed.theme === "dark" ? "dark" : "paper",
+      font: parsed.font || "font-amiri",
+      fontSize: Number(parsed.fontSize) || 22,
+      done: parsed.done && typeof parsed.done === "object" ? parsed.done : {},
+      tasbih: Number(parsed.tasbih) || 0,
+      goals: Object.assign({ istighfar: 0, tahlil: 0, ikhlas: 0 }, parsed.goals || {}),
+      scrollPos: parsed.scrollPos && typeof parsed.scrollPos === "object" ? parsed.scrollPos : {}
+    };
   } catch {
     return {
       currentDay: 1,
@@ -90,29 +67,17 @@ function loadState() {
 
 function saveState() {
   state.currentDay = currentDay;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {}
 }
 
 function getDayItems(day) {
   const extraFixed = Array.isArray(window.RAMADAN_FIXED_EXTRA) ? window.RAMADAN_FIXED_EXTRA : [];
-  const replacedIds = new Set(["fixed-iftar", "fixed-iftitah", "fixed-sahar", "fixed-daily-dua"]);
-  const baseFixed = DEFAULT_FIXED.filter(x => !replacedIds.has(x.id));
-  const items = [...baseFixed, ...extraFixed].map(x => ({ ...x, key: `d${day}-${x.id}` }));
-
-  const dayEntries = (window.RAMADAN_DAYS && window.RAMADAN_DAYS[day]) || [];
-  const hasDayDua = dayEntries.some(e => e.section === "daytime" && e.title.includes("دعاء اليوم"));
-
-  if (!hasDayDua) {
-    items.unshift({
-      id: `daily-dua-${day}`,
-      key: `d${day}-daily-dua`,
-      section: "daytime",
-      tier: "core",
-      title: `دعاء اليوم ${day} من شهر رمضان`,
-      meta: "أعمال شهر رمضان",
-      text: "يُرجى التأكد من تحميل ملفات data-days.js وdata-days-2.js في index.html."
-    });
-  }
+  const items = [...DEFAULT_FIXED, ...extraFixed].map((x, idx) => ({
+    ...x,
+    key: `d${day}-${x.id || "extra"}-${idx}`
+  }));
 
   const special = DAY_SPECIALS[day];
   if (special) {
@@ -127,6 +92,7 @@ function getDayItems(day) {
     });
   }
 
+  const dayEntries = (window.RAMADAN_DAYS && Array.isArray(window.RAMADAN_DAYS[day])) ? window.RAMADAN_DAYS[day] : [];
   dayEntries.forEach((c, idx) => {
     items.push({ ...c, key: `d${day}-custom-${idx}` });
   });
@@ -135,10 +101,14 @@ function getDayItems(day) {
 }
 
 function renderToday() {
-  document.getElementById("dayTitle").textContent = `${currentDay} رمضان`;
-  document.getElementById("daySubtitle").textContent = DAY_SPECIALS[currentDay]?.title || "أعمال اليوم والليلة";
-
+  const dayTitle = document.getElementById("dayTitle");
+  const daySubtitle = document.getElementById("daySubtitle");
   const container = document.getElementById("sectionsContainer");
+  if (!container) return;
+
+  if (dayTitle) dayTitle.textContent = `${currentDay} رمضان`;
+  if (daySubtitle) daySubtitle.textContent = (DAY_SPECIALS[currentDay] && DAY_SPECIALS[currentDay].title) || "أعمال اليوم والليلة";
+
   container.innerHTML = "";
   const items = getDayItems(currentDay).filter(item => {
     if (currentFilter !== "all" && item.tier !== currentFilter) return false;
@@ -146,39 +116,53 @@ function renderToday() {
     return true;
   });
 
-  Object.entries(SECTION_LABELS).forEach(([secKey, secTitle]) => {
+  Object.keys(SECTION_LABELS).forEach(secKey => {
     const group = items.filter(i => i.section === secKey);
     if (!group.length) return;
+
     const card = document.createElement("div");
     card.className = "section-card";
-    card.innerHTML = `<h2 class="section-heading">${secTitle}</h2>`;
+
+    const heading = document.createElement("h2");
+    heading.className = "section-heading";
+    heading.textContent = SECTION_LABELS[secKey];
+    card.appendChild(heading);
 
     group.forEach(item => {
       const done = !!state.done[item.key];
       const row = document.createElement("div");
       row.className = `item-row ${done ? "done" : ""}`;
-      row.innerHTML = `
-        <button class="check-btn" aria-label="إنجاز">${done ? "✓" : ""}</button>
-        <button class="item-main">
-          <span class="item-title">${item.title}</span>
-          <span class="item-meta">${item.meta}</span>
-        </button>
-      `;
-      row.querySelector(".check-btn").onclick = () => {
+
+      const checkBtn = document.createElement("button");
+      checkBtn.className = "check-btn";
+      checkBtn.setAttribute("aria-label", "إنجاز");
+      checkBtn.textContent = done ? "✓" : "";
+      checkBtn.onclick = () => {
         state.done[item.key] = !state.done[item.key];
         saveState();
         renderToday();
         renderGrid();
       };
-      row.querySelector(".item-main").onclick = () => openReader(item);
+
+      const mainBtn = document.createElement("button");
+      mainBtn.className = "item-main";
+      mainBtn.innerHTML = `<span class="item-title"></span><span class="item-meta"></span>`;
+      mainBtn.querySelector(".item-title").textContent = item.title || "عمل عبادي";
+      mainBtn.querySelector(".item-meta").textContent = item.meta || "";
+      mainBtn.onclick = () => openReader(item);
+
+      row.appendChild(checkBtn);
+      row.appendChild(mainBtn);
       card.appendChild(row);
     });
+
     container.appendChild(card);
   });
 }
 
 function renderGrid() {
   const grid = document.getElementById("daysGrid");
+  if (!grid) return;
   grid.innerHTML = "";
   let completedDays = 0;
 
@@ -201,29 +185,41 @@ function renderGrid() {
   }
 
   const pct = Math.round((completedDays / 30) * 100);
-  document.getElementById("monthProgressText").textContent = `إنجاز الشهر: ${pct}% (${completedDays}/30 يوم)`;
-  document.getElementById("monthProgressBar").style.width = `${pct}%`;
+  const txt = document.getElementById("monthProgressText");
+  const bar = document.getElementById("monthProgressBar");
+  if (txt) txt.textContent = `إنجاز الشهر: ${pct}% (${completedDays}/30 يوم)`;
+  if (bar) bar.style.width = `${pct}%`;
 }
 
 function renderTasbih() {
-  document.getElementById("tasbihCount").textContent = state.tasbih;
-  document.getElementById("tasbihGoalLabel").textContent = `الهدف: ${activePresetGoal}`;
-  document.getElementById("goalsList").innerHTML = `
-    <div class="goal-row"><span>الاستغفار الشهري</span><strong>${state.goals.istighfar} / 1000</strong></div>
-    <div class="goal-row"><span>التهليل الشهري</span><strong>${state.goals.tahlil} / 1000</strong></div>
-    <div class="goal-row"><span>الإخلاص الشهري</span><strong>${state.goals.ikhlas} / 1000</strong></div>
-  `;
+  const countEl = document.getElementById("tasbihCount");
+  const goalEl = document.getElementById("tasbihGoalLabel");
+  const goalsEl = document.getElementById("goalsList");
+  if (countEl) countEl.textContent = String(state.tasbih);
+  if (goalEl) goalEl.textContent = `الهدف: ${activePresetGoal}`;
+  if (goalsEl) {
+    goalsEl.innerHTML = `
+      <div class="goal-row"><span>الاستغفار الشهري</span><strong>${state.goals.istighfar} / 1000</strong></div>
+      <div class="goal-row"><span>التهليل الشهري</span><strong>${state.goals.tahlil} / 1000</strong></div>
+      <div class="goal-row"><span>الإخلاص الشهري</span><strong>${state.goals.ikhlas} / 1000</strong></div>
+    `;
+  }
 }
 
 function openReader(item) {
   const modal = document.getElementById("readerModal");
   const body = document.getElementById("readerBody");
-  document.getElementById("readerTitle").textContent = item.title;
-  body.textContent = item.text;
+  const title = document.getElementById("readerTitle");
+  const counterBtn = document.getElementById("readerCounterBtn");
+  if (!modal || !body) return;
+
+  if (title) title.textContent = item.title || "";
+  body.textContent = item.text || "";
   readerCounter = 0;
-  document.getElementById("readerCounterBtn").textContent = "عدّاد: 0";
+  if (counterBtn) counterBtn.textContent = "عدّاد: 0";
   modal.classList.remove("hidden");
-  body.scrollTop = state.scrollPos[item.key] || 0;
+
+  body.scrollTop = Number(state.scrollPos[item.key]) || 0;
   body.onscroll = () => {
     state.scrollPos[item.key] = body.scrollTop;
     saveState();
@@ -233,7 +229,8 @@ function openReader(item) {
 function switchTab(tab) {
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
-  document.getElementById(`tab-${tab}`).classList.add("active");
+  const target = document.getElementById(`tab-${tab}`);
+  if (target) target.classList.add("active");
 }
 
 function applySettings() {
@@ -241,28 +238,32 @@ function applySettings() {
   document.body.classList.remove("font-amiri", "font-noto", "font-system");
   document.body.classList.add(state.font);
   document.documentElement.style.setProperty("--reader-size", `${state.fontSize}px`);
-  document.getElementById("fontSelect").value = state.font;
-  document.getElementById("fontSizeRange").value = state.fontSize;
-  document.getElementById("fontSizeVal").textContent = state.fontSize;
+
+  const fontSelect = document.getElementById("fontSelect");
+  const range = document.getElementById("fontSizeRange");
+  const val = document.getElementById("fontSizeVal");
+  if (fontSelect) fontSelect.value = state.font;
+  if (range) range.value = String(state.fontSize);
+  if (val) val.textContent = String(state.fontSize);
 }
 
-document.getElementById("prevDayBtn").onclick = () => {
-  currentDay = currentDay > 1 ? currentDay - 1 : 30;
-  saveState();
-  renderToday();
-};
+const prevBtn = document.getElementById("prevDayBtn");
+const nextBtn = document.getElementById("nextDayBtn");
+const themeBtn = document.getElementById("themeToggleBtn");
+const hideBtn = document.getElementById("hideDoneBtn");
+const tapBtn = document.getElementById("tasbihTapBtn");
+const resetBtn = document.getElementById("tasbihResetBtn");
+const closeReaderBtn = document.getElementById("closeReaderBtn");
+const readerCounterBtn = document.getElementById("readerCounterBtn");
+const fontSelect = document.getElementById("fontSelect");
+const fontSizeRange = document.getElementById("fontSizeRange");
+const exportBtn = document.getElementById("exportBtn");
+const importInput = document.getElementById("importInput");
+const clearAllBtn = document.getElementById("clearAllBtn");
 
-document.getElementById("nextDayBtn").onclick = () => {
-  currentDay = currentDay < 30 ? currentDay + 1 : 1;
-  saveState();
-  renderToday();
-};
-
-document.getElementById("themeToggleBtn").onclick = () => {
-  state.theme = state.theme === "dark" ? "paper" : "dark";
-  saveState();
-  applySettings();
-};
+if (prevBtn) prevBtn.onclick = () => { currentDay = currentDay > 1 ? currentDay - 1 : 30; saveState(); renderToday(); };
+if (nextBtn) nextBtn.onclick = () => { currentDay = currentDay < 30 ? currentDay + 1 : 1; saveState(); renderToday(); };
+if (themeBtn) themeBtn.onclick = () => { state.theme = state.theme === "dark" ? "paper" : "dark"; saveState(); applySettings(); };
 
 document.querySelectorAll(".nav-btn").forEach(b => {
   b.onclick = () => switchTab(b.dataset.tab);
@@ -276,19 +277,72 @@ document.querySelectorAll(".filter-btn[data-filter]").forEach(btn => {
   };
 });
 
-document.getElementById("hideDoneBtn").onclick = (e) => {
-  hideDone = !hideDone;
-  e.target.classList.toggle("active", hideDone);
-  renderToday();
-};
+if (hideBtn) {
+  hideBtn.onclick = () => {
+    hideDone = !hideDone;
+    hideBtn.classList.toggle("active", hideDone);
+    renderToday();
+  };
+}
 
 document.querySelectorAll(".tasbih-presets .chip").forEach((chip, idx) => {
   chip.onclick = () => {
-    activePresetGoal = Number(chip.dataset.goal);
+    activePresetGoal = Number(chip.dataset.goal) || 100;
     activePresetType = idx === 0 ? "istighfar" : idx === 1 ? "tahlil" : "ikhlas";
     document.querySelectorAll(".tasbih-presets .chip").forEach(c => c.classList.toggle("active", c === chip));
     renderTasbih();
   };
 });
 
-document.getElementById
+if (tapBtn) {
+  tapBtn.onclick = () => {
+    state.tasbih++;
+    state.goals[activePresetType] = (state.goals[activePresetType] || 0) + 1;
+    if (navigator.vibrate) navigator.vibrate(18);
+    saveState();
+    renderTasbih();
+  };
+}
+
+if (resetBtn) resetBtn.onclick = () => { state.tasbih = 0; saveState(); renderTasbih(); };
+if (closeReaderBtn) closeReaderBtn.onclick = () => document.getElementById("readerModal").classList.add("hidden");
+if (readerCounterBtn) readerCounterBtn.onclick = () => { readerCounter++; readerCounterBtn.textContent = `عدّاد: ${readerCounter}`; };
+
+if (fontSelect) fontSelect.onchange = (e) => { state.font = e.target.value; saveState(); applySettings(); };
+if (fontSizeRange) fontSizeRange.oninput = (e) => { state.fontSize = Number(e.target.value) || 22; saveState(); applySettings(); };
+
+if (exportBtn) {
+  exportBtn.onclick = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "ramadan-khair-backup.json";
+    a.click();
+  };
+}
+
+if (importInput) {
+  importInput.onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const data = JSON.parse(await file.text());
+    Object.assign(state, data);
+    saveState();
+    applySettings();
+    renderToday();
+    renderGrid();
+    renderTasbih();
+  };
+}
+
+if (clearAllBtn) {
+  clearAllBtn.onclick = () => {
+    localStorage.removeItem(STORAGE_KEY);
+    location.reload();
+  };
+}
+
+applySettings();
+renderToday();
+renderGrid();
+renderTasbih();
