@@ -37,6 +37,26 @@ let hideDone = false;
 let activePresetGoal = 100;
 let activePresetType = "istighfar";
 let readerCounter = 0;
+let activeReaderItem = null;
+
+function showDebugNotice(msg) {
+  const main = document.getElementById("appMain");
+  if (!main) return;
+  let box = document.getElementById("debugNotice");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "debugNotice";
+    box.style.cssText = "margin:0 0 12px;padding:10px 12px;border-radius:10px;border:1px solid #9e2a2b;background:#fff5f5;color:#7a1c1d;font-size:0.9rem;";
+    main.prepend(box);
+  }
+  box.textContent = msg;
+}
+
+window.addEventListener("error", (e) => {
+  if (e && e.message) {
+    showDebugNotice(`تنبيه برمجي: ${e.message}`);
+  }
+});
 
 function loadState() {
   try {
@@ -53,14 +73,8 @@ function loadState() {
     };
   } catch {
     return {
-      currentDay: 1,
-      theme: "paper",
-      font: "font-amiri",
-      fontSize: 22,
-      done: {},
-      tasbih: 0,
-      goals: { istighfar: 0, tahlil: 0, ikhlas: 0 },
-      scrollPos: {}
+      currentDay: 1, theme: "paper", font: "font-amiri", fontSize: 22,
+      done: {}, tasbih: 0, goals: { istighfar: 0, tahlil: 0, ikhlas: 0 }, scrollPos: {}
     };
   }
 }
@@ -72,15 +86,67 @@ function saveState() {
   } catch {}
 }
 
+function getFullIftitahText() {
+  const rawParts = [
+    window.RAMADAN_IFTITAH_TEXT,
+    window.RAMADAN_IFTITAH_PART_2,
+    window.RAMADAN_IFTITAH_PART_3,
+    window.RAMADAN_IFTITAH_PART_4
+  ]
+    .map(p => (typeof p === "string" ? p.trim() : ""))
+    .filter(Boolean);
+
+  if (!rawParts.length) return "";
+
+  const base = rawParts[0];
+  const extras = rawParts.slice(1).filter(part => {
+    const probe = part.slice(0, 45).trim();
+    return probe && !base.includes(probe);
+  });
+
+  return [base, ...extras].join("\n\n").trim();
+}
+
+function isIftitahItem(item) {
+  if (!item) return false;
+  return (
+    item.id === "fixed-iftitah-full" ||
+    item.id === "fixed-iftitah" ||
+    (typeof item.title === "string" && item.title.includes("دعاء الافتتاح"))
+  );
+}
+
+function resolveItemText(item) {
+  if (isIftitahItem(item)) {
+    const full = getFullIftitahText();
+    if (full) return full;
+  }
+  return item && typeof item.text === "string" ? item.text : "";
+}
+
 function getDayItems(day) {
   const extraFixed = Array.isArray(window.RAMADAN_FIXED_EXTRA) ? window.RAMADAN_FIXED_EXTRA : [];
-  const items = [...DEFAULT_FIXED, ...extraFixed].map((x, idx) => ({
+  const mergedFixed = [...DEFAULT_FIXED, ...extraFixed].map(entry => {
+    if (!entry || typeof entry !== "object") return null;
+    if (isIftitahItem(entry)) {
+      const full = getFullIftitahText();
+      return full ? { ...entry, text: full } : { ...entry };
+    }
+    return { ...entry };
+  }).filter(Boolean);
+
+  const items = mergedFixed.map((x, idx) => ({
     ...x,
     key: `d${day}-${x.id || "extra"}-${idx}`
   }));
 
+  const dayEntries = (window.RAMADAN_DAYS && Array.isArray(window.RAMADAN_DAYS[day]))
+    ? window.RAMADAN_DAYS[day]
+    : [];
+
+  const hasCustomSpecial = dayEntries.some(e => e && e.section === "special");
   const special = DAY_SPECIALS[day];
-  if (special) {
+  if (special && !hasCustomSpecial) {
     items.unshift({
       id: `special-${day}`,
       key: `d${day}-special`,
@@ -92,72 +158,81 @@ function getDayItems(day) {
     });
   }
 
-  const dayEntries = (window.RAMADAN_DAYS && Array.isArray(window.RAMADAN_DAYS[day])) ? window.RAMADAN_DAYS[day] : [];
   dayEntries.forEach((c, idx) => {
-    items.push({ ...c, key: `d${day}-custom-${idx}` });
+    if (c && typeof c === "object") {
+      items.push({ ...c, key: `d${day}-custom-${idx}` });
+    }
   });
 
   return items;
 }
 
 function renderToday() {
-  const dayTitle = document.getElementById("dayTitle");
-  const daySubtitle = document.getElementById("daySubtitle");
-  const container = document.getElementById("sectionsContainer");
-  if (!container) return;
+  try {
+    const dayTitle = document.getElementById("dayTitle");
+    const daySubtitle = document.getElementById("daySubtitle");
+    const container = document.getElementById("sectionsContainer");
+    if (!container) return;
 
-  if (dayTitle) dayTitle.textContent = `${currentDay} رمضان`;
-  if (daySubtitle) daySubtitle.textContent = (DAY_SPECIALS[currentDay] && DAY_SPECIALS[currentDay].title) || "أعمال اليوم والليلة";
+    if (dayTitle) dayTitle.textContent = `${currentDay} رمضان`;
+    if (daySubtitle) {
+      daySubtitle.textContent = (DAY_SPECIALS[currentDay] && DAY_SPECIALS[currentDay].title) || "أعمال اليوم والليلة";
+    }
 
-  container.innerHTML = "";
-  const items = getDayItems(currentDay).filter(item => {
-    if (currentFilter !== "all" && item.tier !== currentFilter) return false;
-    if (hideDone && state.done[item.key]) return false;
-    return true;
-  });
-
-  Object.keys(SECTION_LABELS).forEach(secKey => {
-    const group = items.filter(i => i.section === secKey);
-    if (!group.length) return;
-
-    const card = document.createElement("div");
-    card.className = "section-card";
-
-    const heading = document.createElement("h2");
-    heading.className = "section-heading";
-    heading.textContent = SECTION_LABELS[secKey];
-    card.appendChild(heading);
-
-    group.forEach(item => {
-      const done = !!state.done[item.key];
-      const row = document.createElement("div");
-      row.className = `item-row ${done ? "done" : ""}`;
-
-      const checkBtn = document.createElement("button");
-      checkBtn.className = "check-btn";
-      checkBtn.setAttribute("aria-label", "إنجاز");
-      checkBtn.textContent = done ? "✓" : "";
-      checkBtn.onclick = () => {
-        state.done[item.key] = !state.done[item.key];
-        saveState();
-        renderToday();
-        renderGrid();
-      };
-
-      const mainBtn = document.createElement("button");
-      mainBtn.className = "item-main";
-      mainBtn.innerHTML = `<span class="item-title"></span><span class="item-meta"></span>`;
-      mainBtn.querySelector(".item-title").textContent = item.title || "عمل عبادي";
-      mainBtn.querySelector(".item-meta").textContent = item.meta || "";
-      mainBtn.onclick = () => openReader(item);
-
-      row.appendChild(checkBtn);
-      row.appendChild(mainBtn);
-      card.appendChild(row);
+    container.innerHTML = "";
+    const items = getDayItems(currentDay).filter(item => {
+      if (currentFilter !== "all" && item.tier !== currentFilter) return false;
+      if (hideDone && state.done[item.key]) return false;
+      return true;
     });
 
-    container.appendChild(card);
-  });
+    Object.keys(SECTION_LABELS).forEach(secKey => {
+      const group = items.filter(i => i.section === secKey);
+      if (!group.length) return;
+
+      const card = document.createElement("div");
+      card.className = "section-card";
+
+      const heading = document.createElement("h2");
+      heading.className = "section-heading";
+      heading.textContent = SECTION_LABELS[secKey];
+      card.appendChild(heading);
+
+      group.forEach(item => {
+        const done = !!state.done[item.key];
+        const row = document.createElement("div");
+        row.className = `item-row ${done ? "done" : ""}`;
+
+        const checkBtn = document.createElement("button");
+        checkBtn.type = "button";
+        checkBtn.className = "check-btn";
+        checkBtn.setAttribute("aria-label", "إنجاز");
+        checkBtn.textContent = done ? "✓" : "";
+        checkBtn.onclick = () => {
+          state.done[item.key] = !state.done[item.key];
+          saveState();
+          renderToday();
+          renderGrid();
+        };
+
+        const mainBtn = document.createElement("button");
+        mainBtn.type = "button";
+        mainBtn.className = "item-main";
+        mainBtn.innerHTML = `<span class="item-title"></span><span class="item-meta"></span>`;
+        mainBtn.querySelector(".item-title").textContent = item.title || "عمل عبادي";
+        mainBtn.querySelector(".item-meta").textContent = item.meta || "";
+        mainBtn.onclick = () => openReader(item);
+
+        row.appendChild(checkBtn);
+        row.appendChild(mainBtn);
+        card.appendChild(row);
+      });
+
+      container.appendChild(card);
+    });
+  } catch (err) {
+    showDebugNotice(`تعذر رسم البطاقات: ${err.message}`);
+  }
 }
 
 function renderGrid() {
@@ -173,6 +248,7 @@ function renderGrid() {
     if (isComplete) completedDays++;
 
     const cell = document.createElement("button");
+    cell.type = "button";
     cell.className = `day-cell ${isComplete ? "complete" : ""}`;
     cell.innerHTML = `<strong>${d}</strong><br><small>${doneCount}/${items.length}</small>`;
     cell.onclick = () => {
@@ -213,8 +289,9 @@ function openReader(item) {
   const counterBtn = document.getElementById("readerCounterBtn");
   if (!modal || !body) return;
 
+  activeReaderItem = item;
   if (title) title.textContent = item.title || "";
-  body.textContent = item.text || "";
+  body.textContent = resolveItemText(item);
   readerCounter = 0;
   if (counterBtn) counterBtn.textContent = "عدّاد: 0";
   modal.classList.remove("hidden");
@@ -224,6 +301,17 @@ function openReader(item) {
     state.scrollPos[item.key] = body.scrollTop;
     saveState();
   };
+}
+
+function refreshOpenReaderIfNeeded() {
+  if (!activeReaderItem || !isIftitahItem(activeReaderItem)) return;
+  const modal = document.getElementById("readerModal");
+  const body = document.getElementById("readerBody");
+  if (!modal || !body || modal.classList.contains("hidden")) return;
+  const full = getFullIftitahText();
+  if (full && body.textContent !== full) {
+    body.textContent = full;
+  }
 }
 
 function switchTab(tab) {
@@ -265,9 +353,7 @@ if (prevBtn) prevBtn.onclick = () => { currentDay = currentDay > 1 ? currentDay 
 if (nextBtn) nextBtn.onclick = () => { currentDay = currentDay < 30 ? currentDay + 1 : 1; saveState(); renderToday(); };
 if (themeBtn) themeBtn.onclick = () => { state.theme = state.theme === "dark" ? "paper" : "dark"; saveState(); applySettings(); };
 
-document.querySelectorAll(".nav-btn").forEach(b => {
-  b.onclick = () => switchTab(b.dataset.tab);
-});
+document.querySelectorAll(".nav-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
 document.querySelectorAll(".filter-btn[data-filter]").forEach(btn => {
   btn.onclick = () => {
@@ -305,7 +391,12 @@ if (tapBtn) {
 }
 
 if (resetBtn) resetBtn.onclick = () => { state.tasbih = 0; saveState(); renderTasbih(); };
-if (closeReaderBtn) closeReaderBtn.onclick = () => document.getElementById("readerModal").classList.add("hidden");
+if (closeReaderBtn) {
+  closeReaderBtn.onclick = () => {
+    activeReaderItem = null;
+    document.getElementById("readerModal").classList.add("hidden");
+  };
+}
 if (readerCounterBtn) readerCounterBtn.onclick = () => { readerCounter++; readerCounterBtn.textContent = `عدّاد: ${readerCounter}`; };
 
 if (fontSelect) fontSelect.onchange = (e) => { state.font = e.target.value; saveState(); applySettings(); };
@@ -342,39 +433,14 @@ if (clearAllBtn) {
   };
 }
 
-applySettings();
-renderToday();
-renderGrid();
-renderTasbih();
-function syncIftitahText() {
-  if (!window.RAMADAN_IFTITAH_TEXT) return;
-  let updated = false;
-
-  if (Array.isArray(window.RAMADAN_FIXED_EXTRA)) {
-    const extra = window.RAMADAN_FIXED_EXTRA.find(x => x && x.id === "fixed-iftitah-full");
-    if (extra && extra.text !== window.RAMADAN_IFTITAH_TEXT) {
-      extra.text = window.RAMADAN_IFTITAH_TEXT;
-      updated = true;
-    }
-  }
-
-  if (Array.isArray(DEFAULT_FIXED)) {
-    const base = DEFAULT_FIXED.find(x => x && x.id === "fixed-iftitah");
-    if (base && base.text !== window.RAMADAN_IFTITAH_TEXT) {
-      base.text = window.RAMADAN_IFTITAH_TEXT;
-      updated = true;
-    }
-  }
-
-  if (updated) {
-    renderToday();
-    renderGrid();
-  }
-}
-
-window.addEventListener("load", () => {
-  syncIftitahText();
+function bootApp() {
+  applySettings();
   renderToday();
   renderGrid();
   renderTasbih();
-});
+  refreshOpenReaderIfNeeded();
+}
+
+bootApp();
+window.addEventListener("load", bootApp);
+setTimeout(bootApp, 400);
